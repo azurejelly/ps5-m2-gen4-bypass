@@ -16,15 +16,77 @@
 #include <ps5/kernel.h>
 
 #define PTRACE_AUTHID 0x4800000000010003ULL
+#define SC_ENTRY_OFF  0x80ULL
+#define SC_SIG_LEN    16
 
 #define SMD_MODULE   "Sce.Vsh.ShellUI.SystemModalDialog.dll.sprx"
 #define SMD_ACCESSOR 0xC50
-#define SMD_CLOSE_ALL 0x93E90
 
-#define M2_ABSENT_RVA                    0x20F4105
-#define M2_CONNECTION_ERROR_RVA          0x20F410F
-#define M2_AVAILABILITY_GETTER_RETURN_RVA 0x3F3C9D
-#define M2_WAIT_PENDING_BRANCH_RVA       0x7501AF
+static const uint8_t expected_sig[SC_SIG_LEN] = {
+    '[', 'D', 'D', 'D', ']', ' ', 'T', 'h',
+    'e', ' ', 'D', 'D', 'D', ' ', 's', 'h'
+};
+
+struct fw_entry {
+    const char *version;
+    uint64_t sig_va;
+    uint64_t m2_absent;
+    uint64_t m2_conn_err;
+    uint64_t avail_ret;    /* 0 = skip */
+    uint64_t wait_entry;   /* 0 = skip; JZ entry patch */
+    uint64_t wait_loop;    /* 0 = skip; loop patch (11.x+ only) */
+    uint64_t wait_helper;  /* 0 = skip; helper entry (+0x2D=result, +0x43=timo, +0x46=tval) */
+    uint64_t smd_close;    /* 0 = skip */
+};
+
+#define FW(v,s,a,c,ar,we,wl,wh,sc) {v,s,a,c,ar,we,wl,wh,sc}
+
+static const struct fw_entry fw_table[] = {
+    /*         ver      sig_va      absent      conn_err    avail_ret   entry      loop       helper     smd_close */
+    /* 7.x — entry JZ disp is C5 not CB, helper structure differs; wait patches skipped */
+    FW("7.00",  0x1B09431, 0x1DAA18F, 0x1DAA199, 0x34F398,  0,         0,         0,         0),
+    FW("7.01",  0x1B09941, 0x1DAA18F, 0x1DAA199, 0x34F398,  0,         0,         0,         0),
+    FW("7.20",  0x1B09215, 0x1DAA18F, 0x1DAA199, 0x34F3B8,  0,         0,         0,         0),
+    FW("7.40",  0x1B15FFC, 0x1DB618F, 0x1DB6199, 0x353788,  0,         0,         0,         0),
+    FW("7.60",  0x1B1A3A7, 0x1DBA18F, 0x1DBA199, 0x353788,  0,         0,         0,         0),
+    FW("7.61",  0x1B1A703, 0x1DBA18F, 0x1DBA199, 0x353788,  0,         0,         0,         0),
+    /* 8.x — entry JZ matches but helper has different prologue/bytes; wait patches skipped */
+    FW("8.00",  0x1B81210, 0x1E324BF, 0x1E324C9, 0x36B088,  0,         0,         0,         0),
+    FW("8.20",  0x1B8EFD9, 0x1E3E4BF, 0x1E3E4C9, 0x36BB18,  0,         0,         0,         0),
+    FW("8.40",  0x1B8E90E, 0x1E3E4BF, 0x1E3E4C9, 0x36BB18,  0,         0,         0,         0),
+    FW("8.60",  0x1B92E52, 0x1E424BF, 0x1E424C9, 0x36B8F8,  0,         0,         0,         0),
+    /* 9.x — no loop patch; helper at -0x917 from entry */
+    FW("9.00",  0x1B9FD5D, 0x1F07EB1, 0x1F07EBB, 0x388588,  0x668597,  0,         0x667C80,  0),
+    FW("9.20",  0x1B9FAF2, 0x1F07EB1, 0x1F07EBB, 0x3882A8,  0x6682B7,  0,         0x6679A0,  0),
+    FW("9.40",  0x1BA0192, 0x1F07EB1, 0x1F07EBB, 0x388978,  0x668987,  0,         0x668070,  0),
+    FW("9.60",  0x1BA8B55, 0x1F13ED1, 0x1F13EDB, 0x3889E8,  0x6689F7,  0,         0x6680E0,  0),
+    /* 10.x — no loop patch; helper at -0x997 from entry */
+    FW("10.00", 0x1BA865F, 0x1F13843, 0x1F1384D, 0x389008,  0x679E27,  0,         0x679490,  0),
+    FW("10.01", 0x1BA83A9, 0x1F13843, 0x1F1384D, 0x389008,  0x679E27,  0,         0x679490,  0),
+    FW("10.20", 0x1BACCDB, 0x1F1B853, 0x1F1B85D, 0x389008,  0x679E27,  0,         0x679490,  0),
+    FW("10.40", 0x1BACF9D, 0x1F1B883, 0x1F1B88D, 0x389068,  0x679D77,  0,         0x6793E0,  0),
+    FW("10.60", 0x1BB1272, 0x1F1F883, 0x1F1F88D, 0x38A9C8,  0x67B607,  0,         0x67AC70,  0),
+    /* 11.x — full patch set */
+    FW("11.00", 0x1C3565C, 0x1FAFED5, 0x1FAFEDF, 0x39EBFD,  0x6DB73F,  0x6DB88D,  0x6DA640,  0),
+    FW("11.20", 0x1C35A63, 0x1FB3ED5, 0x1FB3EDF, 0x39ECAD,  0x6DB8AF,  0x6DB9FD,  0x6DA7B0,  0),
+    FW("11.40", 0x1C3592F, 0x1FB3ED5, 0x1FB3EDF, 0x39FC8D,  0x6DC88F,  0x6DC9DD,  0x6DB790,  0),
+    FW("11.60", 0x1C3E7BB, 0x1FBBED5, 0x1FBBEDF, 0x3A3F8D,  0x6E42FF,  0x6E444D,  0x6E3200,  0),
+    /* 12.x — full patch set */
+    FW("12.00", 0x1C56C52, 0x1FD8035, 0x1FD803F, 0x3B29FD,  0x701A7F,  0x701BCD,  0x7009A0,  0),
+    FW("12.02", 0x1C56FF4, 0x1FD8035, 0x1FD803F, 0x3B29FD,  0x701A7F,  0x701BCD,  0x7009A0,  0),
+    FW("12.20", 0x1C56D9E, 0x1FD8035, 0x1FD803F, 0x3B29FD,  0x70272F,  0x70287D,  0x701650,  0),
+    FW("12.40", 0x1C56EE7, 0x1FD8035, 0x1FD803F, 0x3B29FD,  0x70272F,  0x70287D,  0x701650,  0),
+    FW("12.60", 0x1C5FF95, 0x1FE0075, 0x1FE007F, 0x3B30ED,  0x70397F,  0x703ACD,  0x7028A0,  0),
+    FW("12.70", 0x1C5FEA1, 0x1FE0075, 0x1FE007F, 0x3B30ED,  0x70397F,  0x703ACD,  0x7028A0,  0),
+    /* 13.x — full patch set */
+    FW("13.00", 0x1D58BFE, 0x20E8105, 0x20E810F, 0x3F32DD,  0x74B7DF,  0x74B92D,  0x74A6E0,  0),
+    FW("13.20", 0x1D61847, 0x20F4105, 0x20F410F, 0x3F3B1D,  0x75002F,  0x75017D,  0x74EF30,  0x93E90),
+    FW("13.40", 0x1D618A4, 0x20F4105, 0x20F410F, 0x3F3C9D,  0x7501AF,  0x7502FD,  0x74F0C0,  0x93E90),
+    FW("13.42", 0x1D619BA, 0x20F4105, 0x20F410F, 0x3F3C9D,  0x7501AF,  0x7502FD,  0x74F0C0,  0x93E90),
+    FW("13.60", 0x1D61930, 0x20F4105, 0x20F410F, 0x3F483D,  0x750D5F,  0x750EAD,  0x74FC70,  0x94240),
+};
+
+#define FW_TABLE_SIZE (sizeof(fw_table) / sizeof(fw_table[0]))
 
 
 static int find_proc_pid(const char *name, pid_t *out)
@@ -83,6 +145,23 @@ static int find_proc_pid(const char *name, pid_t *out)
 
     *out = found;
     return 0;
+}
+
+
+static const struct fw_entry *
+detect_firmware(pid_t pid, uintptr_t mb)
+{
+    for (size_t i = 0; i < FW_TABLE_SIZE; i++) {
+        const struct fw_entry *fw = &fw_table[i];
+        uint8_t sig[SC_SIG_LEN];
+        memset(sig, 0, sizeof(sig));
+        if (kernel_proc_copyout(pid, (intptr_t)(mb + fw->sig_va),
+                                sig, sizeof(sig)) != 0)
+            continue;
+        if (memcmp(sig, expected_sig, SC_SIG_LEN) == 0)
+            return fw;
+    }
+    return NULL;
 }
 
 
@@ -198,18 +277,12 @@ static long pt_call(pid_t pid,
 }
 
 
-static int clear_m2_test_flags(pid_t pid)
+static int clear_m2_test_flags(pid_t pid, intptr_t base,
+                               const struct fw_entry *fw)
 {
-    intptr_t base = kernel_dynlib_mapbase_addr(pid, 0);
-
-    if (base <= 0) {
-        puts("Could not resolve SceShellCore base");
-        return -1;
-    }
-
     const uintptr_t offsets[] = {
-        M2_ABSENT_RVA,
-        M2_CONNECTION_ERROR_RVA
+        fw->m2_absent,
+        fw->m2_conn_err
     };
 
     const char *labels[] = {
@@ -245,16 +318,15 @@ static int clear_m2_test_flags(pid_t pid)
 }
 
 
-static int force_m2_not_connected(pid_t pid)
+static int force_m2_not_connected(pid_t pid, intptr_t base,
+                                  const struct fw_entry *fw)
 {
-    intptr_t base = kernel_dynlib_mapbase_addr(pid, 0);
-
-    if (base <= 0) {
-        puts("Could not resolve SceShellCore base for availability patch");
-        return -1;
+    if (fw->avail_ret == 0) {
+        puts("availability patch: skipped (offset not available for this firmware)");
+        return 0;
     }
 
-    intptr_t addr = base + M2_AVAILABILITY_GETTER_RETURN_RVA;
+    intptr_t addr = base + (intptr_t)fw->avail_ret;
 
     uint8_t before[2] = {
         (uint8_t)kernel_proc_getchar(pid, addr),
@@ -285,8 +357,14 @@ static int force_m2_not_connected(pid_t pid)
 }
 
 
-static int bypass_m2_storage_wait(pid_t pid)
+static int bypass_m2_storage_wait(pid_t pid, intptr_t base,
+                                  const struct fw_entry *fw)
 {
+    if (fw->wait_entry == 0) {
+        puts("storage wait patch: skipped (offset not available for this firmware)");
+        return 0;
+    }
+
     static const uint8_t entry_original[] = {
         0x0F, 0x84, 0xCB, 0x00, 0x00, 0x00
     };
@@ -336,65 +414,39 @@ static int bypass_m2_storage_wait(pid_t pid)
         size_t length;
         uint8_t current[6];
         int done;
-    } patches[] = {
-        {
-            0x7501AF,
-            entry_original,
-            entry_patch,
-            sizeof(entry_original),
-            { 0 },
-            0
-        },
-        {
-            0x7502FD,
-            loop_original,
-            loop_patch,
-            sizeof(loop_original),
-            { 0 },
-            0
-        },
-        {
-            0x74F0C0,
-            helper_entry_original,
-            helper_entry_patch,
-            sizeof(helper_entry_original),
-            { 0 },
-            0
-        },
-        {
-            0x74F0ED,
-            helper_result_original,
-            helper_result_patch,
-            sizeof(helper_result_original),
-            { 0 },
-            0
-        },
-        {
-            0x74F103,
-            helper_timeout_branch_original,
-            helper_timeout_branch_patch,
-            sizeof(helper_timeout_branch_original),
-            { 0 },
-            0
-        },
-        {
-            0x74F106,
-            helper_timeout_value_original,
-            helper_timeout_value_patch,
-            sizeof(helper_timeout_value_original),
-            { 0 },
-            0
-        }
+    } patches[6];
+    int npatches = 0;
+
+    patches[npatches++] = (struct patch){
+        fw->wait_entry, entry_original, entry_patch,
+        sizeof(entry_original), { 0 }, 0
     };
-
-    intptr_t base = kernel_dynlib_mapbase_addr(pid, 0);
-
-    if (base <= 0) {
-        puts("Could not resolve SceShellCore base for M.2 wait patch");
-        return -1;
+    if (fw->wait_loop) {
+        patches[npatches++] = (struct patch){
+            fw->wait_loop, loop_original, loop_patch,
+            sizeof(loop_original), { 0 }, 0
+        };
+    }
+    if (fw->wait_helper) {
+        patches[npatches++] = (struct patch){
+            fw->wait_helper, helper_entry_original, helper_entry_patch,
+            sizeof(helper_entry_original), { 0 }, 0
+        };
+        patches[npatches++] = (struct patch){
+            fw->wait_helper + 0x2D, helper_result_original, helper_result_patch,
+            sizeof(helper_result_original), { 0 }, 0
+        };
+        patches[npatches++] = (struct patch){
+            fw->wait_helper + 0x43, helper_timeout_branch_original, helper_timeout_branch_patch,
+            sizeof(helper_timeout_branch_original), { 0 }, 0
+        };
+        patches[npatches++] = (struct patch){
+            fw->wait_helper + 0x46, helper_timeout_value_original, helper_timeout_value_patch,
+            sizeof(helper_timeout_value_original), { 0 }, 0
+        };
     }
 
-    for (size_t p = 0; p < sizeof(patches) / sizeof(patches[0]); p++) {
+    for (int p = 0; p < npatches; p++) {
         intptr_t addr = base + (intptr_t)patches[p].rva;
 
         for (size_t i = 0; i < patches[p].length; i++) {
@@ -438,9 +490,7 @@ static int bypass_m2_storage_wait(pid_t pid)
 
     int rc = 0;
 
-    for (size_t p = 0;
-         p < sizeof(patches) / sizeof(patches[0]) && rc == 0;
-         p++) {
+    for (int p = 0; p < npatches && rc == 0; p++) {
         if (patches[p].done) {
             continue;
         }
@@ -458,7 +508,7 @@ static int bypass_m2_storage_wait(pid_t pid)
     }
 
     if (rc == 0) {
-        for (size_t p = 0; p < sizeof(patches) / sizeof(patches[0]); p++) {
+        for (int p = 0; p < npatches; p++) {
             intptr_t addr = base + (intptr_t)patches[p].rva;
 
             for (size_t i = 0; i < patches[p].length; i++) {
@@ -493,7 +543,7 @@ static int bypass_m2_storage_wait(pid_t pid)
 }
 
 
-static int dismiss_dialog(pid_t pid)
+static int dismiss_dialog(pid_t pid, uint64_t smd_close)
 {
     uint32_t handle = 0;
 
@@ -560,7 +610,7 @@ static int dismiss_dialog(pid_t pid)
     long r = pt_call(pid,
                      trap,
                      &saved,
-                     module + SMD_CLOSE_ALL,
+                     module + (intptr_t)smd_close,
                      (uint64_t)manager,
                      0,
                      0,
@@ -601,38 +651,58 @@ int main(void)
 
     printf("Found SceShellCore pid=%d\n", (int)shellcore_pid);
 
-    int rc = clear_m2_test_flags(shellcore_pid);
+    intptr_t mb = kernel_dynlib_mapbase_addr(shellcore_pid, 0);
+    intptr_t entry = kernel_dynlib_entry_addr(shellcore_pid, 0);
+    if (mb <= 0 || entry != mb + (intptr_t)SC_ENTRY_OFF) {
+        printf("ABORT: mapbase validation (mb=0x%llx entry=0x%llx)\n",
+               (unsigned long long)(uintptr_t)mb,
+               (unsigned long long)(uintptr_t)entry);
+        return 1;
+    }
+
+    const struct fw_entry *fw = detect_firmware(shellcore_pid, (uintptr_t)mb);
+    if (!fw) {
+        puts("ABORT: firmware not recognized (unsupported version?)");
+        return 1;
+    }
+    printf("firmware %s detected\n\n", fw->version);
+
+    int rc = clear_m2_test_flags(shellcore_pid, mb, fw);
     if (rc != 0) {
         printf("Could not clear M.2 test flags (%d)\n", rc);
         return 1;
     }
 
-    rc = force_m2_not_connected(shellcore_pid);
+    rc = force_m2_not_connected(shellcore_pid, mb, fw);
     if (rc != 0) {
         printf("Could not force M.2 availability to NOT_CONNECTED (%d)\n", rc);
         return 1;
     }
 
-    rc = bypass_m2_storage_wait(shellcore_pid);
+    rc = bypass_m2_storage_wait(shellcore_pid, mb, fw);
     if (rc != 0) {
         printf("Could not bypass M.2 storage wait (%d)\n", rc);
         return 1;
     }
 
-    pid_t pid = -1;
-    if (find_proc_pid("SceShellUI", &pid) != 0) {
-        puts("SceShellUI not found");
-        return 1;
+    if (fw->smd_close) {
+        pid_t pid = -1;
+        if (find_proc_pid("SceShellUI", &pid) != 0) {
+            puts("SceShellUI not found");
+            return 1;
+        }
+
+        printf("Found SceShellUI pid=%d\n", (int)pid);
+
+        rc = dismiss_dialog(pid, fw->smd_close);
+        if (rc) {
+            printf("Dialog close failed (%d)\n", rc);
+            return 1;
+        }
+
+        puts("Dialog close call completed");
     }
 
-    printf("Found SceShellUI pid=%d\n", (int)pid);
-
-    rc = dismiss_dialog(pid);
-    if (rc) {
-        printf("Dialog close failed (%d)\n", rc);
-        return 1;
-    }
-
-    puts("Dialog close call completed");
+    puts("SUCCESS");
     return 0;
 }
