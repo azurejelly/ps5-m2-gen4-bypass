@@ -1,0 +1,86 @@
+#include "../offsets.h"
+
+const struct fw_entry fw_10_00 = {
+    .version          = "10.00",
+    .sig_va           = 0x1BA865F,
+    .m2_absent        = 0x1F13843,
+    .m2_conn_err      = 0x1F1384D,
+    .avail_ret        = 0x389008,
+    .wait_entry       = 0x679E27,
+    .wait_cleanup     = 0x679EAC,
+    .jz_disp          = 0xCB,
+    .wait_helper      = 0x679490,
+    .wait_result      = 0x6794BD,
+    .wait_timo        = 0x6794D3,
+    .wait_tval        = 0x6794D6,
+    .helper_jz_disp   = 0x51,
+    .helper_jnz_disp  = 0x1B,
+};
+
+const struct fw_entry fw_10_01 = {
+    .version          = "10.01",
+    .sig_va           = 0x1BA83A9,
+    .m2_absent        = 0x1F13843,
+    .m2_conn_err      = 0x1F1384D,
+    .avail_ret        = 0x389008,
+    .wait_entry       = 0x679E27,
+    .wait_cleanup     = 0x679EAC,
+    .jz_disp          = 0xCB,
+    .wait_helper      = 0x679490,
+    .wait_result      = 0x6794BD,
+    .wait_timo        = 0x6794D3,
+    .wait_tval        = 0x6794D6,
+    .helper_jz_disp   = 0x51,
+    .helper_jnz_disp  = 0x1B,
+};
+
+const struct fw_entry fw_10_20 = {
+    .version          = "10.20",
+    .sig_va           = 0x1BACCDB,
+    .m2_absent        = 0x1F1B853,
+    .m2_conn_err      = 0x1F1B85D,
+    .avail_ret        = 0x389008,
+    .wait_entry       = 0x679E27,
+    .wait_cleanup     = 0x679EAC,
+    .jz_disp          = 0xCB,
+    .wait_helper      = 0x679490,
+    .wait_result      = 0x6794BD,
+    .wait_timo        = 0x6794D3,
+    .wait_tval        = 0x6794D6,
+    .helper_jz_disp   = 0x51,
+    .helper_jnz_disp  = 0x1B,
+};
+
+const struct fw_entry fw_10_40 = {
+    .version          = "10.40",
+    .sig_va           = 0x1BACF9D,
+    .m2_absent        = 0x1F1B883,
+    .m2_conn_err      = 0x1F1B88D,
+    .avail_ret        = 0x389068,
+    .wait_entry       = 0x679D77,
+    .wait_cleanup     = 0x679DFC,
+    .jz_disp          = 0xCB,
+    .wait_helper      = 0x6793E0,
+    .wait_result      = 0x67940D,
+    .wait_timo        = 0x679423,
+    .wait_tval        = 0x679426,
+    .helper_jz_disp   = 0x51,
+    .helper_jnz_disp  = 0x1B,
+};
+
+const struct fw_entry fw_10_60 = {
+    .version          = "10.60",
+    .sig_va           = 0x1BB1272,
+    .m2_absent        = 0x1F1F883,
+    .m2_conn_err      = 0x1F1F88D,
+    .avail_ret        = 0x38A9C8,
+    .wait_entry       = 0x67B607,
+    .wait_cleanup     = 0x67B68C,
+    .jz_disp          = 0xCB,
+    .wait_helper      = 0x67AC70,
+    .wait_result      = 0x67AC9D,
+    .wait_timo        = 0x67ACB3,
+    .wait_tval        = 0x67ACB6,
+    .helper_jz_disp   = 0x51,
+    .helper_jnz_disp  = 0x1B,
+};

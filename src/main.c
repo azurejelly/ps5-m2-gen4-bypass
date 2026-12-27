@@ -15,78 +15,13 @@
 
 #include <ps5/kernel.h>
 
+#include "offsets.h"
+
 #define PTRACE_AUTHID 0x4800000000010003ULL
 #define SC_ENTRY_OFF  0x80ULL
-#define SC_SIG_LEN    16
 
 #define SMD_MODULE   "Sce.Vsh.ShellUI.SystemModalDialog.dll.sprx"
 #define SMD_ACCESSOR 0xC50
-
-static const uint8_t expected_sig[SC_SIG_LEN] = {
-    '[', 'D', 'D', 'D', ']', ' ', 'T', 'h',
-    'e', ' ', 'D', 'D', 'D', ' ', 's', 'h'
-};
-
-struct fw_entry {
-    const char *version;
-    uint64_t sig_va;
-    uint64_t m2_absent;
-    uint64_t m2_conn_err;
-    uint64_t avail_ret;    /* 0 = skip */
-    uint64_t wait_entry;   /* 0 = skip; JZ entry patch */
-    uint64_t wait_loop;    /* 0 = skip; loop patch (11.x+ only) */
-    uint64_t wait_helper;  /* 0 = skip; helper entry (+0x2D=result, +0x43=timo, +0x46=tval) */
-    uint64_t smd_close;    /* 0 = skip */
-};
-
-#define FW(v,s,a,c,ar,we,wl,wh,sc) {v,s,a,c,ar,we,wl,wh,sc}
-
-static const struct fw_entry fw_table[] = {
-    /*         ver      sig_va      absent      conn_err    avail_ret   entry      loop       helper     smd_close */
-    /* 7.x — entry JZ disp is C5 not CB, helper structure differs; wait patches skipped */
-    FW("7.00",  0x1B09431, 0x1DAA18F, 0x1DAA199, 0x34F398,  0,         0,         0,         0),
-    FW("7.01",  0x1B09941, 0x1DAA18F, 0x1DAA199, 0x34F398,  0,         0,         0,         0),
-    FW("7.20",  0x1B09215, 0x1DAA18F, 0x1DAA199, 0x34F3B8,  0,         0,         0,         0),
-    FW("7.40",  0x1B15FFC, 0x1DB618F, 0x1DB6199, 0x353788,  0,         0,         0,         0),
-    FW("7.60",  0x1B1A3A7, 0x1DBA18F, 0x1DBA199, 0x353788,  0,         0,         0,         0),
-    FW("7.61",  0x1B1A703, 0x1DBA18F, 0x1DBA199, 0x353788,  0,         0,         0,         0),
-    /* 8.x — entry JZ matches but helper has different prologue/bytes; wait patches skipped */
-    FW("8.00",  0x1B81210, 0x1E324BF, 0x1E324C9, 0x36B088,  0,         0,         0,         0),
-    FW("8.20",  0x1B8EFD9, 0x1E3E4BF, 0x1E3E4C9, 0x36BB18,  0,         0,         0,         0),
-    FW("8.40",  0x1B8E90E, 0x1E3E4BF, 0x1E3E4C9, 0x36BB18,  0,         0,         0,         0),
-    FW("8.60",  0x1B92E52, 0x1E424BF, 0x1E424C9, 0x36B8F8,  0,         0,         0,         0),
-    /* 9.x — no loop patch; helper at -0x917 from entry */
-    FW("9.00",  0x1B9FD5D, 0x1F07EB1, 0x1F07EBB, 0x388588,  0x668597,  0,         0x667C80,  0),
-    FW("9.20",  0x1B9FAF2, 0x1F07EB1, 0x1F07EBB, 0x3882A8,  0x6682B7,  0,         0x6679A0,  0),
-    FW("9.40",  0x1BA0192, 0x1F07EB1, 0x1F07EBB, 0x388978,  0x668987,  0,         0x668070,  0),
-    FW("9.60",  0x1BA8B55, 0x1F13ED1, 0x1F13EDB, 0x3889E8,  0x6689F7,  0,         0x6680E0,  0),
-    /* 10.x — no loop patch; helper at -0x997 from entry */
-    FW("10.00", 0x1BA865F, 0x1F13843, 0x1F1384D, 0x389008,  0x679E27,  0,         0x679490,  0),
-    FW("10.01", 0x1BA83A9, 0x1F13843, 0x1F1384D, 0x389008,  0x679E27,  0,         0x679490,  0),
-    FW("10.20", 0x1BACCDB, 0x1F1B853, 0x1F1B85D, 0x389008,  0x679E27,  0,         0x679490,  0),
-    FW("10.40", 0x1BACF9D, 0x1F1B883, 0x1F1B88D, 0x389068,  0x679D77,  0,         0x6793E0,  0),
-    FW("10.60", 0x1BB1272, 0x1F1F883, 0x1F1F88D, 0x38A9C8,  0x67B607,  0,         0x67AC70,  0),
-    /* 11.x — full patch set */
-    FW("11.00", 0x1C3565C, 0x1FAFED5, 0x1FAFEDF, 0x39EBFD,  0x6DB73F,  0x6DB88D,  0x6DA640,  0),
-    FW("11.20", 0x1C35A63, 0x1FB3ED5, 0x1FB3EDF, 0x39ECAD,  0x6DB8AF,  0x6DB9FD,  0x6DA7B0,  0),
-    FW("11.40", 0x1C3592F, 0x1FB3ED5, 0x1FB3EDF, 0x39FC8D,  0x6DC88F,  0x6DC9DD,  0x6DB790,  0),
-    FW("11.60", 0x1C3E7BB, 0x1FBBED5, 0x1FBBEDF, 0x3A3F8D,  0x6E42FF,  0x6E444D,  0x6E3200,  0),
-    /* 12.x — full patch set */
-    FW("12.00", 0x1C56C52, 0x1FD8035, 0x1FD803F, 0x3B29FD,  0x701A7F,  0x701BCD,  0x7009A0,  0),
-    FW("12.02", 0x1C56FF4, 0x1FD8035, 0x1FD803F, 0x3B29FD,  0x701A7F,  0x701BCD,  0x7009A0,  0),
-    FW("12.20", 0x1C56D9E, 0x1FD8035, 0x1FD803F, 0x3B29FD,  0x70272F,  0x70287D,  0x701650,  0),
-    FW("12.40", 0x1C56EE7, 0x1FD8035, 0x1FD803F, 0x3B29FD,  0x70272F,  0x70287D,  0x701650,  0),
-    FW("12.60", 0x1C5FF95, 0x1FE0075, 0x1FE007F, 0x3B30ED,  0x70397F,  0x703ACD,  0x7028A0,  0),
-    FW("12.70", 0x1C5FEA1, 0x1FE0075, 0x1FE007F, 0x3B30ED,  0x70397F,  0x703ACD,  0x7028A0,  0),
-    /* 13.x — full patch set */
-    FW("13.00", 0x1D58BFE, 0x20E8105, 0x20E810F, 0x3F32DD,  0x74B7DF,  0x74B92D,  0x74A6E0,  0),
-    FW("13.20", 0x1D61847, 0x20F4105, 0x20F410F, 0x3F3B1D,  0x75002F,  0x75017D,  0x74EF30,  0x93E90),
-    FW("13.40", 0x1D618A4, 0x20F4105, 0x20F410F, 0x3F3C9D,  0x7501AF,  0x7502FD,  0x74F0C0,  0x93E90),
-    FW("13.42", 0x1D619BA, 0x20F4105, 0x20F410F, 0x3F3C9D,  0x7501AF,  0x7502FD,  0x74F0C0,  0x93E90),
-    FW("13.60", 0x1D61930, 0x20F4105, 0x20F410F, 0x3F483D,  0x750D5F,  0x750EAD,  0x74FC70,  0x94240),
-};
-
-#define FW_TABLE_SIZE (sizeof(fw_table) / sizeof(fw_table[0]))
 
 
 static int find_proc_pid(const char *name, pid_t *out)
@@ -145,23 +80,6 @@ static int find_proc_pid(const char *name, pid_t *out)
 
     *out = found;
     return 0;
-}
-
-
-static const struct fw_entry *
-detect_firmware(pid_t pid, uintptr_t mb)
-{
-    for (size_t i = 0; i < FW_TABLE_SIZE; i++) {
-        const struct fw_entry *fw = &fw_table[i];
-        uint8_t sig[SC_SIG_LEN];
-        memset(sig, 0, sizeof(sig));
-        if (kernel_proc_copyout(pid, (intptr_t)(mb + fw->sig_va),
-                                sig, sizeof(sig)) != 0)
-            continue;
-        if (memcmp(sig, expected_sig, SC_SIG_LEN) == 0)
-            return fw;
-    }
-    return NULL;
 }
 
 
@@ -365,47 +283,41 @@ static int bypass_m2_storage_wait(pid_t pid, intptr_t base,
         return 0;
     }
 
-    static const uint8_t entry_original[] = {
-        0x0F, 0x84, 0xCB, 0x00, 0x00, 0x00
-    };
-    static const uint8_t entry_patch[] = {
-        0xE9, 0x51, 0x01, 0x00, 0x00, 0x90
+    /* entry patch: JZ -> JMP to cleanup, computed from wait_cleanup */
+    uint8_t entry_original[6] = {
+        0x0F, 0x84, fw->jz_disp, 0x00, 0x00, 0x00
     };
 
-    static const uint8_t loop_original[] = {
-        0x75, 0x4E
-    };
-    static const uint8_t loop_patch[] = {
-        0xEB, 0x06
+    uint32_t jmp_disp = (uint32_t)(fw->wait_cleanup - (fw->wait_entry + 5));
+    uint8_t entry_patch[6] = {
+        0xE9,
+        (uint8_t)(jmp_disp),
+        (uint8_t)(jmp_disp >> 8),
+        (uint8_t)(jmp_disp >> 16),
+        (uint8_t)(jmp_disp >> 24),
+        0x90
     };
 
-    static const uint8_t helper_entry_original[] = {
-        0x85, 0xF6, 0x74, 0x51, 0x55, 0x48
+    static const uint8_t loop_original[] = { 0x75, 0x4E };
+    static const uint8_t loop_patch[]    = { 0xEB, 0x06 };
+
+    uint8_t helper_entry_original[6] = {
+        0x85, 0xF6, 0x74, fw->helper_jz_disp, 0x55, 0x48
     };
     static const uint8_t helper_entry_patch[] = {
         0xB8, 0x0B, 0x00, 0xA8, 0x81, 0xC3
     };
 
-    static const uint8_t helper_result_original[] = {
-        0x75, 0x1B
+    uint8_t helper_result_original[2] = {
+        0x75, fw->helper_jnz_disp
     };
-    static const uint8_t helper_result_patch[] = {
-        0xEB, 0x16
-    };
+    static const uint8_t helper_result_patch[] = { 0xEB, 0x16 };
 
-    static const uint8_t helper_timeout_branch_original[] = {
-        0x72, 0xDB
-    };
-    static const uint8_t helper_timeout_branch_patch[] = {
-        0x90, 0x90
-    };
+    static const uint8_t helper_timeout_branch_original[] = { 0x72, 0xDB };
+    static const uint8_t helper_timeout_branch_patch[]    = { 0x90, 0x90 };
 
-    static const uint8_t helper_timeout_value_original[] = {
-        0x0A
-    };
-    static const uint8_t helper_timeout_value_patch[] = {
-        0x0B
-    };
+    static const uint8_t helper_timeout_value_original[] = { 0x0A };
+    static const uint8_t helper_timeout_value_patch[]    = { 0x0B };
 
     struct patch {
         uintptr_t rva;
@@ -433,15 +345,17 @@ static int bypass_m2_storage_wait(pid_t pid, intptr_t base,
             sizeof(helper_entry_original), { 0 }, 0
         };
         patches[npatches++] = (struct patch){
-            fw->wait_helper + 0x2D, helper_result_original, helper_result_patch,
+            fw->wait_result, helper_result_original, helper_result_patch,
             sizeof(helper_result_original), { 0 }, 0
         };
         patches[npatches++] = (struct patch){
-            fw->wait_helper + 0x43, helper_timeout_branch_original, helper_timeout_branch_patch,
+            fw->wait_timo, helper_timeout_branch_original,
+            helper_timeout_branch_patch,
             sizeof(helper_timeout_branch_original), { 0 }, 0
         };
         patches[npatches++] = (struct patch){
-            fw->wait_helper + 0x46, helper_timeout_value_original, helper_timeout_value_patch,
+            fw->wait_tval, helper_timeout_value_original,
+            helper_timeout_value_patch,
             sizeof(helper_timeout_value_original), { 0 }, 0
         };
     }

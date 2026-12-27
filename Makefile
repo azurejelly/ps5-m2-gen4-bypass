@@ -9,7 +9,15 @@ endif
 
 ELF := gen4-bypasser.elf
 
-SRCS := src/main.c
+SRCS := src/main.c \
+       src/offsets/table.c \
+       src/offsets/fw_7x.c \
+       src/offsets/fw_8x.c \
+       src/offsets/fw_9x.c \
+       src/offsets/fw_10x.c \
+       src/offsets/fw_11x.c \
+       src/offsets/fw_12x.c \
+       src/offsets/fw_13x.c
 
 CFLAGS := -Wall -Werror -g
 LDADD := -L $(HOMEBREW)/lib
