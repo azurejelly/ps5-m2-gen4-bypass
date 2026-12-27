@@ -1,3 +1,4 @@
 *.elf
+!resources/wobkot-elfldr.elf
 *.py
 *.log
