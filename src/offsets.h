@@ -20,8 +20,10 @@ struct fw_entry {
     uint64_t wait_cleanup;
     uint8_t  jz_disp;          /* 0xC5 on 7.x, 0xCB on 8.x+ */
 
-    /* WaitForM2StorageMounted loop patch (11.x+ only) */
+    /* WaitForM2StorageMounted loop patch */
     uint64_t wait_loop;
+    uint8_t  loop_jnz_disp;    /* displacement of the JNZ at wait_loop */
+    uint8_t  loop_jmp_disp;    /* displacement for the JMP patch (0x06 on 8.x+, 0x05 on 7.x) */
 
     /* WaitForM2StorageMounted helper patches */
     uint64_t wait_helper;
@@ -30,6 +32,10 @@ struct fw_entry {
     uint64_t wait_tval;
     uint8_t  helper_jz_disp;   /* 0x3E on 8.x, 0x51 on 9.x+ */
     uint8_t  helper_jnz_disp;  /* 0x1F on 8.x, 0x1B on 9.x+ */
+
+    /* checkFormattedDeviceCapability linkType check bypass
+     * RVA of the CMP R12D,4; JZ (10-byte sequence) that rejects Gen3 M.2 */
+    uint64_t cap_check;
 
     /* DialogManager offsets in SystemModalDialog module */
     uint64_t smd_close;

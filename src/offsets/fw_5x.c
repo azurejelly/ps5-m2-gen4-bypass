@@ -13,6 +13,7 @@ const struct fw_entry fw_5_00 = {
     .wait_entry     = 0x515F76,
     .wait_cleanup   = 0x515FF7,
     .jz_disp        = 0xC5,
+    .cap_check        = 0x300559,
     .smd_close      = 0x3670,
     .smd_accessor   = 0x65DE0,
 };
@@ -30,6 +31,7 @@ const struct fw_entry fw_5_02 = {
     .wait_entry     = 0x515F66,
     .wait_cleanup   = 0x515FE7,
     .jz_disp        = 0xC5,
+    .cap_check        = 0x300559,
     .smd_close      = 0x3670,
     .smd_accessor   = 0x65DE0,
 };
@@ -47,6 +49,7 @@ const struct fw_entry fw_5_10 = {
     .wait_entry     = 0x518A36,
     .wait_cleanup   = 0x518AB7,
     .jz_disp        = 0xC5,
+    .cap_check        = 0x301429,
     .smd_close      = 0x3670,
     .smd_accessor   = 0x65DE0,
 };
@@ -64,6 +67,7 @@ const struct fw_entry fw_5_50 = {
     .wait_entry     = 0x518A36,
     .wait_cleanup   = 0x518AB7,
     .jz_disp        = 0xC5,
+    .cap_check        = 0x301429,
     .smd_close      = 0x3670,
     .smd_accessor   = 0x65DE0,
 };
